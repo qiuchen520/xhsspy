@@ -1124,7 +1124,7 @@ public class MiniServer {
         try {
             // 跨进程：带 proc 参数就转发过去，本进程不执行
             String proc = a.optString("proc", "");
-            if (!proc.isEmpty() && !isSelfProc(proc)) {
+            if (!proc.isEmpty() && !isSelfProc(proc) && !name.startsWith("proc_")) {
                 return text(ProcHub.callProc(proc, name, a));
             }
             switch (name) {
