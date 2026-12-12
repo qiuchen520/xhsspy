@@ -58,6 +58,22 @@ public class MemSpy {
             new LinkedHashMap<String, Set<XC_MethodHook.Unhook>>();
     static volatile long sHookCount = 0;
     static volatile long sHookLimit = 3000;
+    /** 每个方法每秒最多记多少条，超了直接丢 —— 不然热方法能把手机写死 */
+    static volatile long sWin = 0;
+    static volatile long sWinCnt = 0;
+    /** hook 挂上后多久自动撤 */
+    static volatile int sHookTtlSec = 180;
+
+    static boolean allow() {
+        long now = System.currentTimeMillis();
+        synchronized (MemSpy.class) {
+            if (now - sWin > 1000) {
+                sWin = now;
+                sWinCnt = 0;
+            }
+            return sWinCnt++ < 60;
+        }
+    }
 
     // ------------------------------------------------------------ 类加载器 / 类查找
 
@@ -571,7 +587,7 @@ public class MemSpy {
         XC_MethodHook cb = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam p) {
-                if (sHookCount > sHookLimit) return;
+                if (sHookCount > sHookLimit || !allow()) return;
                 try {
                     if (!key.isEmpty()) {
                         StringBuilder all = new StringBuilder();
@@ -593,7 +609,7 @@ public class MemSpy {
 
             @Override
             protected void afterHookedMethod(MethodHookParam p) {
-                if (sHookCount > sHookLimit) return;
+                if (sHookCount > sHookLimit || !allow()) return;
                 try {
                     if (!key.isEmpty()) {
                         StringBuilder all = new StringBuilder();
@@ -610,9 +626,30 @@ public class MemSpy {
             Set<XC_MethodHook.Unhook> set = XposedBridge.hookAllMethods(c, mn, cb);
             if (set == null || set.isEmpty()) return "没挂上，类里没有方法 " + mn;
             sHooks.put(spec, set);
+            // 到点自己撤，别指望人记得
+            final String key2 = spec;
+            final Set<XC_MethodHook.Unhook> mine = set;
+            Thread ttl = new Thread(() -> {
+                try {
+                    Thread.sleep(sHookTtlSec * 1000L);
+                } catch (Throwable ignored) {
+                    return;
+                }
+                if (sHooks.get(key2) != mine) return;
+                sHooks.remove(key2);
+                for (XC_MethodHook.Unhook u : mine) {
+                    try {
+                        u.unhook();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                XhsSpy.log("mem", "hook 到点自动撤: " + key2);
+            }, "XhsSpyHookTTL");
+            ttl.setDaemon(true);
+            ttl.start();
             return "已挂上 " + clsName + "#" + mn + "（" + set.size() + " 个重载）"
                     + (key.isEmpty() ? "" : " 关键词=" + key)
-                    + "\n看 tail_log name=mem，太多就 unhook 一次清掉。上限 " + sHookLimit + " 条。";
+                    + "\n看 tail_log name=mem；" + sHookTtlSec + " 秒后自动撤，也能 unhook 手动清。上限 " + sHookLimit + " 条，每秒最多 60 条。";
         } catch (Throwable t) {
             return "挂钩失败: " + t;
         }
