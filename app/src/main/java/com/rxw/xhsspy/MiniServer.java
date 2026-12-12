@@ -1032,6 +1032,9 @@ public class MiniServer {
                 prop("id", "string", "MMKV id"), prop("key", "string", "键"),
                 prop("value", "string", "值"), "id", "key", "value"));
         arr.put(tool("mem", "看 Java 堆用量和系统可用内存。"));
+        arr.put(tool("sub_hooks", "子进程（:push 之类）要不要也挂全套 hook。默认关，"
+                        + "弱机上开着容易把 push 进程拖成崩溃重启循环。",
+                prop("q", "string", "on / off，默认 off")));
         arr.put(tool("panic", "一键静默：关掉所有日志开关，不再抓包。手机发烫/卡的时候就用它。"
                         + "传 off 解除。",
                 prop("q", "string", "on 静默 / off 解除，默认 on")));
@@ -1187,6 +1190,7 @@ public class MiniServer {
                                             a.optString("key", ""), a.optString("value", "")));
                 case "mem":        return text(UiAct.mem());
                 case "panic":      return text(XhsSpy.panic(a.optString("q", "on")));
+                case "sub_hooks":  return text(XhsSpy.setSubHooks(a.optString("q", "off")));
                 case "proc_list":  return text(ProcHub.procs());
                 case "proc_call":  return text(ProcHub.callProc(a.optString("proc", ""),
                                             a.optString("tool", ""), ProcHub.parseArgs(a.optString("args", ""))));
