@@ -72,6 +72,44 @@ public class XhsSpy implements IXposedHookLoadPackage {
     static volatile boolean sLogNet  = false;   // 记每个网络 URL
     static volatile MiniServer sServer;
 
+    // 熔断：OUT/off 文件存在时，所有重型功能一律不起
+    static volatile boolean sPanic = false;
+    static volatile long sPanicAt = 0;
+
+    static boolean panicOn() {
+        long now = System.currentTimeMillis();
+        if (now - sPanicAt > 4000) {
+            sPanicAt = now;
+            try { sPanic = new File(OUT, "off").exists(); } catch (Throwable ignored) {}
+        }
+        return sPanic;
+    }
+
+    /** 一键静默 / 解除静默 */
+    public static String panic(String v) {
+        boolean on = "on".equalsIgnoreCase(v == null ? "" : v.trim())
+                || "1".equals(v == null ? "" : v.trim());
+        try {
+            File f = new File(OUT, "off");
+            if (on) {
+                if (!OUT.exists()) OUT.mkdirs();
+                if (!f.exists()) f.createNewFile();
+                sLogNet = false;
+                sLogFile = false;
+                sLogBody = false;
+                sPanic = true;
+                return "已熔断：日志开关全关。\n"
+                        + "要彻底静默，重启小红书后模块读到 off 文件就不起悬浮窗和抓包了。\n"
+                        + "解除：panic off";
+            }
+            if (f.exists()) f.delete();
+            sPanic = false;
+            return "已解除熔断。";
+        } catch (Throwable t) {
+            return "改不动: " + t;
+        }
+    }
+
     public static File outDir() {
         return OUT;
     }
@@ -147,16 +185,69 @@ public class XhsSpy implements IXposedHookLoadPackage {
         }
     }
 
-    static synchronized void log(String file, String line) {
+    // 以前是每写一行 fopen/fwrite/fclose 一次，还顶着 synchronized。
+    // 抓着包的时候所有网络线程全堵在这把锁上做磁盘 IO，界面直接僵。
+    // 现在改成内存队列 + 后台合并落盘：一行都不少，但只在没人着急的时候写。
+    static final java.util.concurrent.ConcurrentLinkedQueue<String[]> sLogQ =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+    static volatile boolean sLogThread = false;
+    static volatile long sLogDropped = 0;
+
+    static void log(String file, String line) {
         try {
-            if (!OUT.exists()) OUT.mkdirs();
-            File f = new File(OUT, file + ".log");
-            FileOutputStream fos = new FileOutputStream(f, true);
-            String ts = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
-                    .format(new Date());
-            fos.write((ts + "  " + line + "\n").getBytes("UTF-8"));
-            fos.close();
+            if (sLogQ.size() > 3000) {   // 洪峰时丢最老的，别把内存撑爆
+                sLogQ.poll();
+                sLogDropped++;
+            }
+            sLogQ.add(new String[]{file, line});
+            ensureLogThread();
         } catch (Throwable ignored) {}
+    }
+
+    static synchronized void ensureLogThread() {
+        if (sLogThread) return;
+        sLogThread = true;
+        Thread t = new Thread(() -> {
+            SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
+            while (true) {
+                try {
+                    Thread.sleep(900);
+                } catch (Throwable ignored) {
+                    return;
+                }
+                try {
+                    flushLog(fmt);
+                } catch (Throwable ignored) {}
+            }
+        }, "XhsSpyLog");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    static void flushLog(SimpleDateFormat fmt) {
+        if (sLogQ.isEmpty()) return;
+        java.util.LinkedHashMap<String, StringBuilder> byFile = new java.util.LinkedHashMap<>();
+        String[] e;
+        int n = 0;
+        while ((e = sLogQ.poll()) != null && n++ < 400) {
+            StringBuilder sb = byFile.get(e[0]);
+            if (sb == null) {
+                sb = new StringBuilder();
+                byFile.put(e[0], sb);
+            }
+            sb.append(fmt.format(new Date())).append("  ").append(e[1]).append('\n');
+        }
+        if (!OUT.exists()) OUT.mkdirs();
+        for (java.util.Map.Entry<String, StringBuilder> en : byFile.entrySet()) {
+            FileOutputStream fos = null;
+            try {
+                fos = new FileOutputStream(new File(OUT, en.getKey() + ".log"), true);
+                fos.write(en.getValue().toString().getBytes("UTF-8"));
+            } catch (Throwable ignored) {
+            } finally {
+                if (fos != null) try { fos.close(); } catch (Throwable ignored) {}
+            }
+        }
     }
 
     // ------------------------------------------------------------ Application
@@ -1046,7 +1137,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
                     // 监控小程序包目录，抓到新的就提示
                     MiniPacker.startWatcher(sApp);
                     // 悬浮窗
-                    if (!"0".equals(System.getenv("XHSSPY_NO_FLOAT"))) {
+                    if (!"0".equals(System.getenv("XHSSPY_NO_FLOAT")) && !panicOn()) {
                         FloatingWindow.show(sApp);
                     }
                 }
@@ -1163,6 +1254,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
     public static String setSwitch(String name, String val) {
         boolean on = "1".equals(val) || "true".equalsIgnoreCase(val) || "on".equalsIgnoreCase(val);
         String n = name == null ? "" : name.toLowerCase(java.util.Locale.US);
+        if (on && panicOn()) return "已熔断，先 panic off 再开抓包";
         if ("body".equals(n)) sLogBody = on;
         else if ("file".equals(n)) sLogFile = on;
         else if ("net".equals(n)) sLogNet = on;
