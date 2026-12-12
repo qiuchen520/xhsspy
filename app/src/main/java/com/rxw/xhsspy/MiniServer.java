@@ -955,6 +955,60 @@ public class MiniServer {
         arr.put(tool("hook_text", "钩 TextView.setText，谁写了指定文字就把调用栈记进 ui.log（tail_log name=ui 看）。"
                         + "看过一次就够，用完记得关。",
                 prop("q", "string", "关键词；传 off 表示关闭")));
+        arr.put(tool("class_info", "列一个类的父类 / 字段 / 方法全签名。找 hook 点、找字段名都从这儿开始。",
+                prop("cls", "string", "类全名，或简名如 MMKV"),
+                prop("q", "string", "过滤关键词，留空列全部"), "cls"));
+        arr.put(tool("obj_find", "在整个对象图里找某个类的实例（从 Application / Activity / 根 View 出发 BFS），"
+                        + "结果登记成 h1/h2 句柄，后面 obj_fields / obj_set / obj_call 用。",
+                prop("cls", "string", "类全名或简名"),
+                prop("depth", "number", "走多深，默认 4，最大 8"),
+                prop("cap", "number", "总共碰多少个对象，默认 30000"),
+                prop("max", "number", "最多返回几个实例，默认 40"), "cls"));
+        arr.put(tool("obj_fields", "把一个对象（句柄）的字段值全打出来。",
+                prop("h", "string", "句柄，如 h1"),
+                prop("q", "string", "字段名过滤"),
+                prop("depth", "number", "往下递归几层（0-3），默认 0"), "h"));
+        arr.put(tool("obj_set", "改一个对象的字段值。类型按字段声明自动转。",
+                prop("h", "string", "句柄"),
+                prop("field", "string", "字段名"),
+                prop("value", "string", "新值"), "h", "field", "value"));
+        arr.put(tool("obj_call", "调一个对象的方法，参数用 | 分隔（都按字符串传）。",
+                prop("h", "string", "句柄"),
+                prop("method", "string", "方法名"),
+                prop("args", "string", "参数，多个用 | 隔开"), "h", "method"));
+        arr.put(tool("statics", "列出一个类的静态字段和当前值。",
+                prop("cls", "string", "类全名"), prop("q", "string", "字段名过滤"), "cls"));
+        arr.put(tool("set_static", "改一个类的静态字段。",
+                prop("cls", "string", "类全名"), prop("field", "string", "字段名"),
+                prop("value", "string", "新值"), "cls", "field", "value"));
+        arr.put(tool("hook_method", "运行时挂任意方法：入参、返回值、调用栈全记进 mem.log。"
+                        + "抓加密参数、找真实接口参数就靠它。",
+                prop("m", "string", "类名#方法名，如 com.xingin.xhs.Foo#bar"),
+                prop("q", "string", "只有入参里含这个关键词才记"), "m"));
+        arr.put(tool("unhook", "把所有 hook_method 挂上的钩子全撤掉。"));
+        arr.put(tool("hook_list", "看现在挂着哪些 hook，累计记了多少条。"));
+        arr.put(tool("threads", "列出进程里所有线程和它们的栈，找定时器和死循环。",
+                prop("q", "string", "线程名关键词")));
+        arr.put(tool("hprof", "导一份堆快照（能导就导，非 debuggable 进程会失败）。"));
+        arr.put(tool("tap_text", "点上屏幕上写着这几个字的控件。",
+                prop("q", "string", "界面上的文字"), "q"));
+        arr.put(tool("tap_xy", "按屏幕坐标点一下。",
+                prop("x", "string", "横坐标"), prop("y", "string", "纵坐标"), "x", "y"));
+        arr.put(tool("input_text", "往当前输入框里填字。", prop("q", "string", "要填的字"), "q"));
+        arr.put(tool("shot", "把当前界面截成 png 存到 XhsSpy 目录，用 read_image 打开看。",
+                prop("q", "string", "文件名，默认 shot")));
+        arr.put(tool("sp_list", "列出 shared_prefs 里的文件。", prop("q", "string", "名字过滤")));
+        arr.put(tool("sp_dump", "把一个 SharedPreferences 文件的内容全打出来。",
+                prop("name", "string", "文件名（不带 .xml）"), prop("q", "string", "key 过滤"), "name"));
+        arr.put(tool("sp_set", "写一个 SharedPreferences 项。",
+                prop("name", "string", "文件名"), prop("key", "string", "键"),
+                prop("value", "string", "值"), "name", "key", "value"));
+        arr.put(tool("mmkv_list", "读 MMKV：留空列出 mmkv 目录里的文件，给名字就打出全部键值。",
+                prop("id", "string", "MMKV id 或文件名关键词"), prop("q", "string", "key 过滤")));
+        arr.put(tool("mmkv_set", "写一个 MMKV 项。",
+                prop("id", "string", "MMKV id"), prop("key", "string", "键"),
+                prop("value", "string", "值"), "id", "key", "value"));
+        arr.put(tool("mem", "看 Java 堆用量和系统可用内存。"));
         arr.put(tool("webviews", "列出所有进程里登记到的 WebView 实例：类名、能不能跑 JS、端口。"));
         arr.put(tool("probe", "一键诊断：本进程 pid / 端口 / 性能开关 / 内存 / 所有进程的 WebView。"));
         arr.put(tool("grep", "在一个文件里搜关键词，返回命中行号 + 前后文。用来翻大体积打包 JS。",
@@ -1051,6 +1105,36 @@ public class MiniServer {
                                             Math.min(a.optInt("max", 1500), 6000)));
                 case "ui_find":    return text(UiSpy.find(a.optString("q", "")));
                 case "hook_text":  return text(UiSpy.hookText(a.optString("q", "")));
+                case "class_info": return text(MemSpy.classInfo(a.optString("cls", ""), a.optString("q", "")));
+                case "obj_find":   return text(MemSpy.objFind(a.optString("cls", ""),
+                                            a.optInt("depth", 4), a.optInt("cap", 30000),
+                                            Math.min(a.optInt("max", 40), 200)));
+                case "obj_fields": return text(MemSpy.objFields(a.optString("h", ""),
+                                            a.optString("q", ""), a.optInt("depth", 0)));
+                case "obj_set":    return text(MemSpy.objSet(a.optString("h", ""),
+                                            a.optString("field", ""), a.optString("value", "")));
+                case "obj_call":   return text(MemSpy.objCall(a.optString("h", ""),
+                                            a.optString("method", ""), a.optString("args", "")));
+                case "statics":    return text(MemSpy.statics(a.optString("cls", ""), a.optString("q", "")));
+                case "set_static": return text(MemSpy.setStatic(a.optString("cls", ""),
+                                            a.optString("field", ""), a.optString("value", "")));
+                case "hook_method":return text(MemSpy.hookMethod(a.optString("m", ""), a.optString("q", "")));
+                case "unhook":     return text(MemSpy.unhook());
+                case "hook_list":  return text(MemSpy.hookList());
+                case "threads":    return text(MemSpy.threads(a.optString("q", "")));
+                case "hprof":      return text(MemSpy.hprof());
+                case "tap_text":   return text(UiAct.tapText(a.optString("q", "")));
+                case "tap_xy":     return text(UiAct.tapXY(a.optString("x", "0"), a.optString("y", "0")));
+                case "input_text": return text(UiAct.inputText(a.optString("q", "")));
+                case "shot":       return text(UiAct.shot(a.optString("q", "shot")));
+                case "sp_list":    return text(UiAct.spList(a.optString("q", "")));
+                case "sp_dump":    return text(UiAct.spDump(a.optString("name", ""), a.optString("q", "")));
+                case "sp_set":     return text(UiAct.spSet(a.optString("name", ""),
+                                            a.optString("key", ""), a.optString("value", "")));
+                case "mmkv_list":  return text(UiAct.mmkvList(a.optString("id", ""), a.optString("q", "")));
+                case "mmkv_set":   return text(UiAct.mmkvSet(a.optString("id", ""),
+                                            a.optString("key", ""), a.optString("value", "")));
+                case "mem":        return text(UiAct.mem());
                 case "webviews":   return text(XhsSpy.webViewReportAll());
                 case "probe":      return text(XhsSpy.probeAll());
                 case "grep":       return text(grepFile(a.optString("path"), a.optString("q"),
