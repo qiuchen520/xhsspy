@@ -405,6 +405,31 @@ public class MemSpy {
         return out;
     }
 
+    /** 只要第一个实例，给脚本桥用 */
+    static Object firstInstance(Class<?> target, int depth) {
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        Deque<Object[]> q = new ArrayDeque<>();
+        for (Object s0 : seeds()) {
+            if (s0 != null && seen.put(s0, Boolean.TRUE) == null) q.add(new Object[]{s0, 0});
+        }
+        int visited = 0;
+        while (!q.isEmpty() && visited < 30000) {
+            Object[] cur = q.poll();
+            Object o = cur[0];
+            int d = (Integer) cur[1];
+            visited++;
+            try {
+                if (target.isInstance(o)) return o;
+            } catch (Throwable ignored) {
+            }
+            if (d >= depth) continue;
+            for (Object ch : childrenOf(o)) {
+                if (ch != null && seen.put(ch, Boolean.TRUE) == null) q.add(new Object[]{ch, d + 1});
+            }
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------ 句柄上的读写
 
     public static String objFields(String handle, String filter, int depth) {
