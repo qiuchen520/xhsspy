@@ -1048,6 +1048,14 @@ public class MiniServer {
                         + "会记进清单，重建后自动再藏。", prop("q", "string", "id 或文字"), "q"));
         arr.put(tool("show_tab", "还原一个被藏掉的 tab。", prop("q", "string", "id 或文字"), "q"));
         arr.put(tool("hidden_tabs", "看隐藏清单，并打出当前 TabBarView 的每个 tab（id/尺寸/文字）。"));
+        arr.put(tool("script", "在进程里直接跑一段 JS（Rhino），不用出包。"
+                        + "全局对象 Spy 提供 find/byClass/field/set/call/roots/tree/ui/hideTab 等。",
+                prop("q", "string", "JS 代码"), "q"));
+        arr.put(tool("script_save", "把脚本存到 scripts/<name>.js，重启后自动执行。",
+                prop("name", "string", "文件名"), prop("q", "string", "JS 代码"), "name", "q"));
+        arr.put(tool("script_run", "跑一个已保存的脚本。", prop("name", "string", "文件名"), "name"));
+        arr.put(tool("script_list", "列出已保存的脚本。"));
+        arr.put(tool("script_del", "删掉一个脚本。", prop("name", "string", "文件名"), "name"));
         arr.put(tool("panic", "一键静默：关掉所有日志开关，不再抓包。手机发烫/卡的时候就用它。"
                         + "传 off 解除。",
                 prop("q", "string", "on 静默 / off 解除，默认 on")));
@@ -1225,6 +1233,11 @@ public class MiniServer {
                 case "hide_tab":   return text(HideTab.hide(a.optString("q", "")));
                 case "show_tab":   return text(HideTab.show(a.optString("q", "")));
                 case "hidden_tabs":return text(HideTab.list());
+                case "script":     return text(ScriptEngine.run(a.optString("q", "")));
+                case "script_save":return text(ScriptEngine.save(a.optString("name", ""), a.optString("q", "")));
+                case "script_run": return text(ScriptEngine.runFile(a.optString("name", "")));
+                case "script_list":return text(ScriptEngine.list());
+                case "script_del": return text(ScriptEngine.del(a.optString("name", "")));
                 case "proc_list":  return text(ProcHub.procs());
                 case "proc_call":  return text(ProcHub.callProc(a.optString("proc", ""),
                                             a.optString("tool", ""), ProcHub.parseArgs(a.optString("args", ""))));
