@@ -1017,6 +1017,10 @@ public class MiniServer {
                 prop("q", "string", "界面上的文字"), "q"));
         arr.put(tool("tap_xy", "按屏幕坐标点一下。",
                 prop("x", "string", "横坐标"), prop("y", "string", "纵坐标"), "x", "y"));
+        arr.put(tool("swipe", "按屏幕坐标滑一下（下拉、拖抽屉、翻页都用它）。",
+                prop("x1", "string", "起点 x"), prop("y1", "string", "起点 y"),
+                prop("x2", "string", "终点 x"), prop("y2", "string", "终点 y"),
+                prop("ms", "string", "时长毫秒，默认 250"), "x1", "y1", "x2", "y2"));
         arr.put(tool("input_text", "往当前输入框里填字。", prop("q", "string", "要填的字"), "q"));
         arr.put(tool("shot", "把当前界面截成 png 存到 XhsSpy 目录，用 read_image 打开看。",
                 prop("q", "string", "文件名，默认 shot")));
@@ -1179,6 +1183,9 @@ public class MiniServer {
                 case "hprof":      return text(MemSpy.hprof());
                 case "tap_text":   return text(UiAct.tapText(a.optString("q", "")));
                 case "tap_xy":     return text(UiAct.tapXY(a.optString("x", "0"), a.optString("y", "0")));
+                case "swipe":      return text(UiAct.swipe(a.optString("x1", "0"), a.optString("y1", "0"),
+                                            a.optString("x2", "0"), a.optString("y2", "0"),
+                                            a.optString("ms", "250")));
                 case "input_text": return text(UiAct.inputText(a.optString("q", "")));
                 case "shot":       return text(UiAct.shot(a.optString("q", "shot")));
                 case "sp_list":    return text(UiAct.spList(a.optString("q", "")));
