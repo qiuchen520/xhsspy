@@ -1174,6 +1174,8 @@ public class XhsSpy implements IXposedHookLoadPackage {
                     if (!panicOn()) SidebarInject.start();
                     // 底部 tab 隐藏（市集这种），重启后按清单自动再藏
                     if (!panicOn()) HideTab.start();
+                    // 跑 scripts/*.js（热补丁，不用出包）
+                    if (!panicOn()) ScriptEngine.bootRun();
                 }
             } else {
                 log("crash", "HTTP 服务启动失败（端口全占用）");
