@@ -1170,6 +1170,8 @@ public class XhsSpy implements IXposedHookLoadPackage {
                     if (!"0".equals(System.getenv("XHSSPY_NO_FLOAT")) && !panicOn()) {
                         FloatingWindow.show(sApp);
                     }
+                    // 侧边栏注入：往「我」页面的抽屉里塞一行入口
+                    if (!panicOn()) SidebarInject.start();
                 }
             } else {
                 log("crash", "HTTP 服务启动失败（端口全占用）");
