@@ -517,7 +517,23 @@ public class MemSpy {
         if (best == null) return "找不到方法 " + method + "(" + a.length + " 个参数)";
         try {
             best.setAccessible(true);
-            Object r = best.invoke(o, a);
+            // 参数都是字符串进来的，按形参类型现转一次，不然 openDrawer(3) 这种必炸
+            Class<?>[] ps = best.getParameterTypes();
+            Object[] real = new Object[a.length];
+            for (int i = 0; i < a.length; i++) {
+                Object v = a[i];
+                if (v == null) {
+                    real[i] = null;
+                    continue;
+                }
+                if (ps[i].isInstance(v)) {
+                    real[i] = v;
+                    continue;
+                }
+                Object c2 = conv(ps[i], String.valueOf(v));
+                real[i] = c2 != null ? c2 : v;
+            }
+            Object r = best.invoke(o, real);
             return "返回: " + show(r);
         } catch (Throwable t) {
             Throwable c = t.getCause() == null ? t : t.getCause();
