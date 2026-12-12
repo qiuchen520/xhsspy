@@ -62,13 +62,17 @@ public class UiSpy {
             }
         } catch (Throwable ignored) {
         }
-        if (out.isEmpty()) {
-            for (Activity a : activities()) {
-                try {
-                    View d = a.getWindow() == null ? null : a.getWindow().getDecorView();
-                    if (d != null && !out.contains(d)) out.add(d);
-                } catch (Throwable ignored) {
-                }
+        // 光靠 WindowManagerGlobal 会漏：小红书的界面有时挂在别的窗口上，
+        // 以前只有 mViews 为空才去问 Activity，结果只看到悬浮窗那一层。
+        // 现在两边都收，按对象去重。
+        for (Activity a : activities()) {
+            try {
+                View d = a.getWindow() == null ? null : a.getWindow().getDecorView();
+                if (d == null) continue;
+                boolean dup = false;
+                for (View x : out) if (x == d) { dup = true; break; }
+                if (!dup) out.add(d);
+            } catch (Throwable ignored) {
             }
         }
         return out;
@@ -212,6 +216,19 @@ public class UiSpy {
         return sb.toString();
     }
 
+    /** 这个根 View 属于哪个 Activity，方便对号入座 */
+    static String ownerOf(View root) {
+        try {
+            for (Activity a : activities()) {
+                if (a.getWindow() != null && a.getWindow().getDecorView() == root) {
+                    return "  <- " + a.getClass().getName();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
     // ------------------------------------------------------------ 对外：整棵树
 
     /** 全量 View 树。q 为空就全打，非空只打命中行 + 它的祖先链 */
@@ -237,7 +254,8 @@ public class UiSpy {
                 sb.append("窗口 ").append(i).append(" 遍历失败: ").append(t).append('\n');
                 continue;
             }
-            sb.append("==== 窗口 ").append(i).append(" (").append(lines.size()).append(" 节点) ====\n");
+            sb.append("==== 窗口 ").append(i).append(" (").append(lines.size()).append(" 节点)")
+                    .append(ownerOf(rs.get(i))).append(" ====\n");
             if (key.isEmpty()) {
                 for (String s : lines) sb.append(pad(depthOf(s))).append(bodyOf(s)).append('\n');
             } else {
