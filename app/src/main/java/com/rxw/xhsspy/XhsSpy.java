@@ -72,6 +72,14 @@ public class XhsSpy implements IXposedHookLoadPackage {
     static volatile boolean sLogNet  = false;   // 记每个网络 URL
     static volatile MiniServer sServer;
 
+    /**
+     * 子进程要不要挂重型 hook。
+     * 默认不要：:push / :widgetProvider 这些进程被系统反复拉起，
+     * 每拉一次就重新解 SSL、挂 OkHttp、盯文件写 —— 弱机上就是灾难。
+     * 它们只需要一份 Application 骨架来注册进程和开端口就够了。
+     */
+    static volatile boolean sSubHooks = false;
+
     // 熔断：OUT/off 文件存在时，所有重型功能一律不起
     static volatile boolean sPanic = false;
     static volatile long sPanicAt = 0;
@@ -83,6 +91,13 @@ public class XhsSpy implements IXposedHookLoadPackage {
             try { sPanic = new File(OUT, "off").exists(); } catch (Throwable ignored) {}
         }
         return sPanic;
+    }
+
+    public static String setSubHooks(String v) {
+        boolean on = "on".equalsIgnoreCase(v == null ? "" : v.trim())
+                || "1".equals(v == null ? "" : v.trim());
+        sSubHooks = on;
+        return "子进程重型 hook: " + (on ? "开（改完重启小红书生效）" : "关（重启小红书生效）");
     }
 
     /** 一键静默 / 解除静默 */
@@ -145,6 +160,13 @@ public class XhsSpy implements IXposedHookLoadPackage {
                 + " proc=" + lp.processName);
 
         safe(() -> hookApplication(lp.classLoader), "hookApplication");
+
+        boolean sub = sProcName.contains(":");
+        if (sub && !sSubHooks) {
+            log("boot", "子进程 " + sProcName + "：只留骨架，跳过所有重型 hook");
+            return;
+        }
+
         safe(() -> hookOkHttp(lp.classLoader), "hookOkHttp");
         safe(() -> hookHttpUrlConnection(lp.classLoader), "hookHttpUrlConnection");
         safe(() -> hookWebView(lp.classLoader), "hookWebView");
@@ -265,7 +287,8 @@ public class XhsSpy implements IXposedHookLoadPackage {
                         // handleLoadPackage 里的 safe() 跑在 initOut 之前，
                         // OUT 还是 null，日志全被吞了。这里补装一遍，
                         // 顺便让 hook 成败真正落到 hook.log 里。
-                        if (!sRehooked) {
+                        String pn = currentProcessName();
+                        if (!sRehooked && (pn == null || !pn.contains(":"))) {
                             sRehooked = true;
                             ClassLoader cl2 = sApp.getClassLoader();
                             safe(() -> hookWebView(cl2), "hookWebView@attach");
@@ -284,8 +307,15 @@ public class XhsSpy implements IXposedHookLoadPackage {
                             if (isMain) {
                                 startServer(true);
                                 try {
-                                    Thread.sleep(25000);
-                                    sweep("boot");
+                                    // 全盘扫一次就够。以前每次主进程重启都扫，
+                                    // 主进程一秒被拉起三次的时候就是纯粹在烧 IO。
+                                    File once = new File(OUT, "swept.once");
+                                    if (!once.exists() && !panicOn()) {
+                                        Thread.sleep(25000);
+                                        sweep("boot");
+                                        if (!OUT.exists()) OUT.mkdirs();
+                                        once.createNewFile();
+                                    }
                                 } catch (Throwable t) {
                                     log("crash", "sweep thread " + t);
                                 }
