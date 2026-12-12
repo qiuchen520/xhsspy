@@ -1,5 +1,7 @@
 package com.rxw.xhsspy;
 
+import android.view.View;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -1039,6 +1041,9 @@ public class MiniServer {
         arr.put(tool("sub_hooks", "子进程（:push 之类）要不要也挂全套 hook。默认关，"
                         + "弱机上开着容易把 push 进程拖成崩溃重启循环。",
                 prop("q", "string", "on / off，默认 off")));
+        arr.put(tool("sidebar", "往小红书「我」页面的侧边栏里注入一行 XhsSpy 入口，点开是全屏面板。"
+                        + "侧边栏得先被打开过（懒创建）。"));
+        arr.put(tool("sidebar_info", "看侧边栏当前的结构和注入状态。"));
         arr.put(tool("panic", "一键静默：关掉所有日志开关，不再抓包。手机发烫/卡的时候就用它。"
                         + "传 off 解除。",
                 prop("q", "string", "on 静默 / off 解除，默认 on")));
@@ -1110,6 +1115,19 @@ public class MiniServer {
         wrap.put("__name", name);
         wrap.put("__schema", inner);
         return wrap;
+    }
+
+    private String sidebarInfo() {
+        StringBuilder sb = new StringBuilder();
+        View nav = null;
+        try {
+            nav = SidebarInject.findNav();
+        } catch (Throwable ignored) {
+        }
+        if (nav == null) return "侧边栏当前不可见（实例是懒创建的，打开「我」的抽屉才会出现）";
+        sb.append(SidebarInject.describeNav(nav)).append('\n');
+        sb.append(nav.findViewWithTag(SidebarInject.TAG) != null ? "已注入我们的条目" : "还没注入");
+        return sb.toString();
     }
 
     // --- 工具执行 ---
@@ -1198,6 +1216,8 @@ public class MiniServer {
                 case "mem":        return text(UiAct.mem());
                 case "panic":      return text(XhsSpy.panic(a.optString("q", "on")));
                 case "sub_hooks":  return text(XhsSpy.setSubHooks(a.optString("q", "off")));
+                case "sidebar":    return text(SidebarInject.injectNow());
+                case "sidebar_info": return text(sidebarInfo());
                 case "proc_list":  return text(ProcHub.procs());
                 case "proc_call":  return text(ProcHub.callProc(a.optString("proc", ""),
                                             a.optString("tool", ""), ProcHub.parseArgs(a.optString("args", ""))));
