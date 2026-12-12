@@ -183,17 +183,35 @@ public class HideTab {
                 sHideCount++;
                 n++;
             }
-            // 有些自定义 bar 是手动 onLayout 的，GONE 会留个空洞，顺手把宽高压成 0
-            try {
-                ViewGroup.LayoutParams lp = tab.getLayoutParams();
-                if (lp != null && lp.width != 0) {
-                    lp.width = 0;
-                    tab.setLayoutParams(lp);
-                }
-            } catch (Throwable ignored) {
-            }
         }
+        if (n > 0) relayout(bar);
         return n;
+    }
+
+    /**
+     * TabBarView 是手动 onLayout 的，藏掉几个之后剩下的还按原来的槽位站，
+     * 中间就空出一块。这里把还活着的 tab 重新均匀铺开。
+     *
+     * 用 translationX 而不是改 layoutParams：父容器的 onLayout 只改 left/top，
+     * 不会清 translation，所以每次布局之后都在，轮询再纠正一次就稳了。
+     */
+    static void relayout(View bar) {
+        if (!(bar instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) bar;
+        java.util.List<View> vis = new java.util.ArrayList<View>();
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (c.getVisibility() == View.VISIBLE) vis.add(c);
+        }
+        int n = vis.size();
+        int W = bar.getWidth();
+        if (n == 0 || W <= 0) return;
+        float each = W / (float) n;
+        for (int i = 0; i < n; i++) {
+            View k = vis.get(i);
+            float target = i * each + (each - k.getWidth()) / 2f;
+            k.setTranslationX(target - k.getLeft());
+        }
     }
 
     static int restoreBarChildren(View bar, String key) {
@@ -215,6 +233,7 @@ public class HideTab {
             }
             n++;
         }
+        if (n > 0) relayout(bar);
         return n;
     }
 
