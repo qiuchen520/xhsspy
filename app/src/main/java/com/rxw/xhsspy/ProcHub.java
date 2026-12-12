@@ -51,7 +51,7 @@ public class ProcHub {
         Thread t = new Thread(() -> {
             while (true) {
                 try {
-                    Thread.sleep(60000L);
+                    Thread.sleep(300000L);
                 } catch (Throwable ignored) {
                     return;
                 }
