@@ -1044,6 +1044,10 @@ public class MiniServer {
         arr.put(tool("sidebar", "往小红书「我」页面的侧边栏里注入一行 XhsSpy 入口，点开是全屏面板。"
                         + "侧边栏得先被打开过（懒创建）。"));
         arr.put(tool("sidebar_info", "看侧边栏当前的结构和注入状态。"));
+        arr.put(tool("hide_tab", "把底部导航的某个 tab 藏掉（按资源 id 或文字匹配，如 市集 / index_store）。"
+                        + "会记进清单，重建后自动再藏。", prop("q", "string", "id 或文字"), "q"));
+        arr.put(tool("show_tab", "还原一个被藏掉的 tab。", prop("q", "string", "id 或文字"), "q"));
+        arr.put(tool("hidden_tabs", "看隐藏清单，并打出当前 TabBarView 的每个 tab（id/尺寸/文字）。"));
         arr.put(tool("panic", "一键静默：关掉所有日志开关，不再抓包。手机发烫/卡的时候就用它。"
                         + "传 off 解除。",
                 prop("q", "string", "on 静默 / off 解除，默认 on")));
@@ -1218,6 +1222,9 @@ public class MiniServer {
                 case "sub_hooks":  return text(XhsSpy.setSubHooks(a.optString("q", "off")));
                 case "sidebar":    return text(SidebarInject.injectNow());
                 case "sidebar_info": return text(sidebarInfo());
+                case "hide_tab":   return text(HideTab.hide(a.optString("q", "")));
+                case "show_tab":   return text(HideTab.show(a.optString("q", "")));
+                case "hidden_tabs":return text(HideTab.list());
                 case "proc_list":  return text(ProcHub.procs());
                 case "proc_call":  return text(ProcHub.callProc(a.optString("proc", ""),
                                             a.optString("tool", ""), ProcHub.parseArgs(a.optString("args", ""))));
