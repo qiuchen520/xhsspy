@@ -1353,12 +1353,12 @@ public class FloatingWindow {
         if (GamePanel.isShown()) {
             acts.addView(chip("关闭外挂面板", 0x33FF6B85, 0xFFFFD6DD, () -> {
                 GamePanel.hide();
-                UI.postDelayed(FloatingWindow::refresh, 250);
+                UI.postDelayed(FloatingWindow::refresh, 1500);
             }));
         } else {
             acts.addView(chip("打开外挂面板", 0x3325E07A, 0xFFC8F2D8, () -> {
                 GamePanel.show(sCtx, fid);
-                UI.postDelayed(FloatingWindow::refresh, 400);
+                UI.postDelayed(FloatingWindow::refresh, 1500);
             }));
         }
         c.addView(acts);
