@@ -277,9 +277,9 @@ public class UiSpy {
     public static String treeAll(String q, int max) {
         StringBuilder sb = new StringBuilder();
         sb.append("== 本进程 ==").append('\n').append(tree(q, max));
-        for (int p : XhsSpy.peerPorts()) {
+        for (int p : ProcHub.otherPorts()) {
             String body = XhsSpy.httpGet("http://127.0.0.1:" + p + "/uitree?max=" + max
-                    + "&q=" + enc(q == null ? "" : q));
+                    + "&q=" + enc(q == null ? "" : q), 15000);
             if (body == null || body.trim().isEmpty()) continue;
             sb.append("== 端口 ").append(p).append(" ==").append('\n').append(body).append('\n');
         }
@@ -495,8 +495,8 @@ public class UiSpy {
     public static String dexClassesAll(String q) {
         StringBuilder sb = new StringBuilder();
         sb.append("== 本进程 ==").append('\n').append(dexClasses(q));
-        for (int p : XhsSpy.peerPorts()) {
-            String body = XhsSpy.httpGet("http://127.0.0.1:" + p + "/dexcls?q=" + enc(q == null ? "" : q));
+        for (int p : ProcHub.otherPorts()) {
+            String body = XhsSpy.httpGet("http://127.0.0.1:" + p + "/dexcls?q=" + enc(q == null ? "" : q), 30000);
             if (body == null || body.trim().isEmpty()) continue;
             sb.append("== 端口 ").append(p).append(" ==").append('\n').append(body).append('\n');
         }
