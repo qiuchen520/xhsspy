@@ -778,15 +778,44 @@ public class XhsSpy implements IXposedHookLoadPackage {
                 }
             }
         } catch (Throwable t) {
-            return "{\"error\":\"" + t + "\",\"hint\":\"Debug.getLoadedClasses 需要 debuggable\"}";
+            // Debug 调不动（App 没开调试），退回扒 dex
+            return dexFallback(key, t.toString());
         }
+        if (hit == 0) return dexFallback(key, null);
         return "{\"q\":\"" + key + "\",\"total\":" + total
                 + ",\"hit\":" + hit + ",\"list\":"
                 + org.json.JSONObject.quote(sb.toString()) + "}";
     }
 
-    /** 把所有进程的加载类都捞一遍，一个端口一段 */
-    public static String loadedClassesAll(String q) {
+    /** Debug.getLoadedClasses 不可用时的兜底：直接读 dex 类表，结果按 loadedClasses 的 JSON 格式返回 */
+    static String dexFallback(String key, String why) {
+        java.util.LinkedHashSet<String> names = UiSpy.dexNames();
+        StringBuilder sb = new StringBuilder();
+        int hit = 0;
+        for (String n : names) {
+            if (!n.toLowerCase(java.util.Locale.US).contains(key)) continue;
+            hit++;
+            if (hit <= 120) sb.append(n).append('\n');
+        }
+        if (hit == 0) {
+            sb.append("(dex 里也没有命中 ").append(key).append(" 的类，换个关键词)\n");
+        } else if (hit > 120) {
+            sb.append("…还差 ").append(hit - 120).append(" 条，用 dex_classes 看全的\n");
+        }
+        if (why != null) sb.insert(0, "notice: Debug 用不了(" + why + ")，已改成扒 dex\n");
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("q", key);
+            o.put("total", names.size());
+            o.put("hit", hit);
+            o.put("list", sb.toString());
+            return o.toString();
+        } catch (Throwable t) {
+            return "{\"hit\":0,\"total\":0,\"list\":\"\"}";
+        }
+    }
+
+    /** 把所有进程的加载类都捞一遍，一个端口一段 */    public static String loadedClassesAll(String q) {
         StringBuilder sb = new StringBuilder();
         sb.append("== 本进程 == ").append(osPid()).append('\n');
         sb.append(unwrapClasses(loadedClasses(q))).append('\n');
