@@ -295,18 +295,43 @@ public class UiAct {
 
     // ------------------------------------------------------------ 对外：截图
 
-    public static String shot(String name) {
+    /** PixelCopy：能拍到 SurfaceView / Flutter / 视频层，View.draw 拍不到的它都能拍 */
+    static Bitmap pixelCopy(Activity a) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 24) return null;
+            final View d = a.getWindow().getDecorView();
+            if (d == null) return null;
+            int w = d.getWidth(), h = d.getHeight();
+            if (w <= 0 || h <= 0) return null;
+            final Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            final CountDownLatch l = new CountDownLatch(1);
+            final int[] res = new int[1];
+            android.view.PixelCopy.request(a.getWindow(), b,
+                    new android.view.PixelCopy.OnPixelCopyFinishedListener() {
+                        @Override
+                        public void onPixelCopyFinished(int r) {
+                            res[0] = r;
+                            l.countDown();
+                        }
+                    }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            if (l.await(2500, TimeUnit.MILLISECONDS) && res[0] == 0) return b;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    static Bitmap drawShot(Activity a) {
         final Bitmap[] bmp = new Bitmap[1];
         onUi(new Runnable() {
             @Override
             public void run() {
-                Activity a = act();
-                if (a == null || a.getWindow() == null) return;
-                View d = a.getWindow().getDecorView();
-                if (d == null) return;
-                int w = d.getWidth(), h = d.getHeight();
-                if (w <= 0 || h <= 0) return;
                 try {
+                    Activity act = act();
+                    if (act == null || act.getWindow() == null) return;
+                    View d = act.getWindow().getDecorView();
+                    if (d == null) return;
+                    int w = d.getWidth(), h = d.getHeight();
+                    if (w <= 0 || h <= 0) return;
                     Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                     Canvas c = new Canvas(b);
                     d.draw(c);
@@ -315,14 +340,25 @@ public class UiAct {
                 }
             }
         }, 3000);
-        if (bmp[0] == null) return "截图失败（界面还没画出来，或没有 Activity）";
-        Bitmap b = bmp[0];
+        return bmp[0];
+    }
+
+    public static String shot(String name) {
+        Activity a = act();
+        if (a == null) return "没有 Activity，界面不在这个进程";
+        String how = "PixelCopy";
+        Bitmap b = pixelCopy(a);
+        if (b == null) {
+            b = drawShot(a);
+            how = "View.draw（拍不到自绘层）";
+        }
+        if (b == null) return "截图失败：界面可能还没画出来";
+        Bitmap show = b;
         try {
             int maxW = 1080;
             if (b.getWidth() > maxW) {
                 int w2 = maxW, h2 = Math.max(1, b.getHeight() * maxW / b.getWidth());
-                Bitmap s = Bitmap.createScaledBitmap(b, w2, h2, true);
-                b = s;
+                show = Bitmap.createScaledBitmap(b, w2, h2, true);
             }
         } catch (Throwable ignored) {
         }
@@ -331,11 +367,11 @@ public class UiAct {
         try {
             f.getParentFile().mkdirs();
             FileOutputStream os = new FileOutputStream(f);
-            b.compress(Bitmap.CompressFormat.PNG, 100, os);
+            show.compress(Bitmap.CompressFormat.PNG, 100, os);
             os.flush();
             os.close();
-            return "已存 " + f.getAbsolutePath() + " (" + b.getWidth() + "x" + b.getHeight() + ", "
-                    + (f.length() / 1024) + " KB)\n用 read_image 打开这个路径就能看。";
+            return "已存 " + f.getAbsolutePath() + " (" + show.getWidth() + "x" + show.getHeight()
+                    + ", " + (f.length() / 1024) + " KB, " + how + ")\n用 read_image 打开这个路径就能看。";
         } catch (Throwable t) {
             return "存图失败: " + t;
         }
