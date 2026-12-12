@@ -61,6 +61,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
     static final long MIN_PKG = 8L * 1024;
 
     static volatile Context sApp;
+    static volatile String sProcName = "";
     static volatile android.app.Activity sActivity;
     static volatile boolean sSwept = false;
     static volatile boolean sRehooked = false;
@@ -99,6 +100,8 @@ public class XhsSpy implements IXposedHookLoadPackage {
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
         if (!TARGET.equals(lp.packageName)) return;
+
+        try { sProcName = lp.processName == null ? "" : lp.processName; } catch (Throwable ignored) {}
 
         log("boot", "loaded pid=" + android.os.Process.myPid()
                 + " proc=" + lp.processName);
@@ -314,7 +317,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
     public static String webViewReportAll() {
         StringBuilder sb = new StringBuilder();
         sb.append("== 本进程 ==\n").append(webViewReport());
-        for (int p : peerPorts()) {
+        for (int p : ProcHub.otherPorts()) {
             String b = httpGet("http://127.0.0.1:" + p + "/webviews");
             if (b == null) continue;
             sb.append("== 端口 ").append(p).append(" ==\n").append(b);
@@ -406,7 +409,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
               .append("M / 上限").append(r.maxMemory() / 1048576).append("M\n");
         } catch (Throwable ignored) {}
         sb.append('\n').append(webViewReport());
-        for (int p : peerPorts()) {
+        for (int p : ProcHub.otherPorts()) {
             String b = httpGet("http://127.0.0.1:" + p + "/webviews");
             if (b == null) continue;
             sb.append("== 端口 ").append(p).append(" ==\n").append(b);
@@ -721,7 +724,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
 
     /** 挨个端口问过去，谁手里有 WebView 谁答 */
     static String evalJsRemote(String code, long timeoutMs) {
-        for (int p : peerPorts()) {
+        for (int p : ProcHub.otherPorts()) {
             java.net.HttpURLConnection c = null;
             try {
                 c = (java.net.HttpURLConnection)
@@ -819,7 +822,7 @@ public class XhsSpy implements IXposedHookLoadPackage {
         StringBuilder sb = new StringBuilder();
         sb.append("== 本进程 == ").append(osPid()).append('\n');
         sb.append(unwrapClasses(loadedClasses(q))).append('\n');
-        for (int p : peerPorts()) {
+        for (int p : ProcHub.otherPorts()) {
             String body = httpGet("http://127.0.0.1:" + p + "/classes?q="
                     + java.net.URLEncoder.encode(q == null ? "webview" : q));
             if (body == null) continue;
@@ -847,11 +850,15 @@ public class XhsSpy implements IXposedHookLoadPackage {
     }
 
     static String httpGet(String url) {
+        return httpGet(url, 1500);
+    }
+
+    static String httpGet(String url, int readMs) {
         java.net.HttpURLConnection c = null;
         try {
             c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             c.setConnectTimeout(250);
-            c.setReadTimeout(1500);
+            c.setReadTimeout(readMs);
             if (c.getResponseCode() != 200) return null;
             java.io.InputStream is = c.getInputStream();
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -1029,6 +1036,8 @@ public class XhsSpy implements IXposedHookLoadPackage {
                     main ? MiniServer.PORT_START : MiniServer.PORT_BASE_SUB);
             if (s.start()) {
                 sServer = s;
+                // 所有进程都报到，主进程靠 procs/ 目录认识所有小弟
+                ProcHub.register(s.port, sProcName);
                 if (!main) announcePort(s.port);
                 log("boot", "HTTP 服务已启动: " + s.localUrl()
                         + "  lan=" + s.lanBound + "  port=" + s.port);
