@@ -307,6 +307,26 @@ public class MiniServer {
                                      new String(body, "UTF-8"))); break;
             case "/doc":         docPage(out, q); break;
             case "/mcp":         handleMcp(out, body); break;
+            // 跨进程执行入口：别的进程把 {tool,args} POST 过来，就地跑
+            case "/call": {
+                org.json.JSONObject r;
+                try {
+                    org.json.JSONObject req = new org.json.JSONObject(new String(body, "UTF-8"));
+                    org.json.JSONObject aa = req.optJSONObject("args");
+                    r = callTool(req.optString("tool", ""), aa == null ? new org.json.JSONObject() : aa);
+                } catch (Throwable t) {
+                    r = errResult("解析失败: " + t);
+                }
+                if (r == null) r = errResult("没有返回");
+                sendJson(out, 200, r.toString());
+                break;
+            }
+            case "/procs": {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                bo.write(ProcHub.procs().getBytes("UTF-8"));
+                sendBytes(out, 200, "text/plain; charset=utf-8", bo.toByteArray());
+                break;
+            }
             case "/favicon.ico": sendBytes(out, 204, "text/plain", new byte[0]); break;
             default:             sendHtml(out, 404, page("404", "<p>" + esc(path) + "</p>"));
         }
@@ -1009,6 +1029,16 @@ public class MiniServer {
                 prop("id", "string", "MMKV id"), prop("key", "string", "键"),
                 prop("value", "string", "值"), "id", "key", "value"));
         arr.put(tool("mem", "看 Java 堆用量和系统可用内存。"));
+        arr.put(tool("proc_list", "列出所有已注册的小红书进程（pid / 进程名 / 端口）。"
+                        + "模块在每个进程里都起了一份服务，这里就能看到全部。"));
+        arr.put(tool("proc_call", "在指定进程里跑一个工具。proc 填 pid、端口或进程名片段。",
+                prop("proc", "string", "pid / 端口 / 进程名，如 :push"),
+                prop("tool", "string", "工具名，如 ui_tree"),
+                prop("args", "string", "参数，k=v&k=v 或 JSON"), "proc", "tool"));
+        arr.put(tool("proc_all", "所有进程一起跑同一个工具，结果分段拼起来。"
+                        + "比如 proc_all tool=threads 就能看每个进程的线程。",
+                prop("tool", "string", "工具名"),
+                prop("args", "string", "参数，k=v&k=v 或 JSON"), "tool"));
         arr.put(tool("webviews", "列出所有进程里登记到的 WebView 实例：类名、能不能跑 JS、端口。"));
         arr.put(tool("probe", "一键诊断：本进程 pid / 端口 / 性能开关 / 内存 / 所有进程的 WebView。"));
         arr.put(tool("grep", "在一个文件里搜关键词，返回命中行号 + 前后文。用来翻大体积打包 JS。",
@@ -1071,8 +1101,23 @@ public class MiniServer {
 
     // --- 工具执行 ---
 
+    /** proc 参数指的就是本进程？指自己就不用转发了 */
+    private static boolean isSelfProc(String proc) {
+        String p = proc == null ? "" : proc.trim();
+        if (p.isEmpty()) return true;
+        if (p.equals(String.valueOf(android.os.Process.myPid()))) return true;
+        if (XhsSpy.sServer != null && p.equals(String.valueOf(XhsSpy.sServer.port))) return true;
+        String n = XhsSpy.sProcName == null ? "" : XhsSpy.sProcName;
+        return !n.isEmpty() && n.equals(p);
+    }
+
     private org.json.JSONObject callTool(String name, org.json.JSONObject a) throws Exception {
         try {
+            // 跨进程：带 proc 参数就转发过去，本进程不执行
+            String proc = a.optString("proc", "");
+            if (!proc.isEmpty() && !isSelfProc(proc)) {
+                return text(ProcHub.callProc(proc, name, a));
+            }
             switch (name) {
                 case "ls":         return text(toolLs(a.optString("path", rootPath())));
                 case "tree":       return text(toolTree(a.optString("path", rootPath()),
@@ -1135,6 +1180,11 @@ public class MiniServer {
                 case "mmkv_set":   return text(UiAct.mmkvSet(a.optString("id", ""),
                                             a.optString("key", ""), a.optString("value", "")));
                 case "mem":        return text(UiAct.mem());
+                case "proc_list":  return text(ProcHub.procs());
+                case "proc_call":  return text(ProcHub.callProc(a.optString("proc", ""),
+                                            a.optString("tool", ""), ProcHub.parseArgs(a.optString("args", ""))));
+                case "proc_all":   return text(ProcHub.callAll(a.optString("tool", ""),
+                                            ProcHub.parseArgs(a.optString("args", ""))));
                 case "webviews":   return text(XhsSpy.webViewReportAll());
                 case "probe":      return text(XhsSpy.probeAll());
                 case "grep":       return text(grepFile(a.optString("path"), a.optString("q"),
