@@ -261,6 +261,14 @@ public class MiniServer {
                 break;
             }
             case "/classes":     sendJson(out, 200, XhsSpy.loadedClasses(q.get("q"))); break;
+            case "/uitree":      sendBytes(out, 200, "text/plain; charset=utf-8",
+                                     UiSpy.tree(q.get("q"), parseInt(q.get("max"), 1500))
+                                             .getBytes("UTF-8")); break;
+            case "/uitreeall":   sendBytes(out, 200, "text/plain; charset=utf-8",
+                                     UiSpy.treeAll(q.get("q"), parseInt(q.get("max"), 1500))
+                                             .getBytes("UTF-8")); break;
+            case "/dexcls":      sendBytes(out, 200, "text/plain; charset=utf-8",
+                                     UiSpy.dexClasses(q.get("q")).getBytes("UTF-8")); break;
             case "/grep": {
                 java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                 bo.write(grepFile(q.get("path"), q.get("q"),
@@ -936,6 +944,17 @@ public class MiniServer {
         arr.put(tool("switches", "查看模块的性能开关状态：logBody / logFile / logNet，默认全关。"));
         arr.put(tool("classes", "列出当前进程里名字含关键字的已加载类，用来找真正的 WebView 实现类。",
                 prop("q", "string", "关键字，默认 webview")));
+        arr.put(tool("dex_classes", "直接从 dex 里扒类名，不需要 App 开调试。搜不到类名时用这个。",
+                prop("q", "string", "关键字，如 drawer / sidebar / menu / setting")));
+        arr.put(tool("ui_tree", "把当前界面的 View 树全打出来：类名 + id + 文字 + 尺寸 + RecyclerView 的 adapter 类名。"
+                        + "带 q 就只显示命中行和它的祖先链。用来摸清侧边栏/弹窗是哪些类画的。",
+                prop("q", "string", "文字或类名关键词，留空打全树"),
+                prop("max", "number", "最多多少节点，默认 1500")));
+        arr.put(tool("ui_find", "按界面上的文字反查控件：输入「社区公约」这种字，返回它所在的整条 View 链。",
+                prop("q", "string", "界面上的文字"), "q"));
+        arr.put(tool("hook_text", "钩 TextView.setText，谁写了指定文字就把调用栈记进 ui.log（tail_log name=ui 看）。"
+                        + "看过一次就够，用完记得关。",
+                prop("q", "string", "关键词；传 off 表示关闭")));
         arr.put(tool("webviews", "列出所有进程里登记到的 WebView 实例：类名、能不能跑 JS、端口。"));
         arr.put(tool("probe", "一键诊断：本进程 pid / 端口 / 性能开关 / 内存 / 所有进程的 WebView。"));
         arr.put(tool("grep", "在一个文件里搜关键词，返回命中行号 + 前后文。用来翻大体积打包 JS。",
@@ -1027,6 +1046,11 @@ public class MiniServer {
                                    return text("已触发扫描，稍后调用 packages 查看结果。");
                 case "packages":   return text(toolPackages());
                 case "classes":    return text(XhsSpy.loadedClassesAll(a.optString("q", "webview")));
+                case "dex_classes":return text(UiSpy.dexClassesAll(a.optString("q", "")));
+                case "ui_tree":    return text(UiSpy.treeAll(a.optString("q", ""),
+                                            Math.min(a.optInt("max", 1500), 6000)));
+                case "ui_find":    return text(UiSpy.find(a.optString("q", "")));
+                case "hook_text":  return text(UiSpy.hookText(a.optString("q", "")));
                 case "webviews":   return text(XhsSpy.webViewReportAll());
                 case "probe":      return text(XhsSpy.probeAll());
                 case "grep":       return text(grepFile(a.optString("path"), a.optString("q"),
