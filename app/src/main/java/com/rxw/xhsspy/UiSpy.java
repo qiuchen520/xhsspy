@@ -336,8 +336,20 @@ public class UiSpy {
                         }
                     });
             sHookUnhooks = set;
+            // 60 秒后自动关，免得人忘了撤，setText 被钩着不放
+            final Set<XC_MethodHook.Unhook> mine = set;
+            Thread ttl = new Thread(() -> {
+                try {
+                    Thread.sleep(60000L);
+                } catch (Throwable ignored) {
+                    return;
+                }
+                if (sHookUnhooks == mine) hookText("off");
+            }, "XhsSpyTextTTL");
+            ttl.setDaemon(true);
+            ttl.start();
             return "已监听 TextView.setText，关键词 \"" + key + "\"。触发一次就记一条到 ui.log，\n"
-                    + "看完用 tail_log name=ui，关掉用 hook_text q=off。";
+                    + "看完用 tail_log name=ui，60 秒后自动关；也可以 hook_text q=off 立刻关。";
         } catch (Throwable t) {
             return "挂钩失败: " + t;
         }
