@@ -16,6 +16,9 @@ android {
         if (bn == null || bn.trim().isEmpty()) bn = "1"
         versionCode(bn.trim().toInteger())
         versionName("1." + bn.trim())
+
+        // Rhino 会带进来一堆方法，先开着 multidex 免得超 64K
+        multiDexEnabled true
     }
 
     // 模块不是上架应用，不需要 Play 那套 targetSdk 规则
@@ -58,4 +61,6 @@ android {
 dependencies {
     // Xposed API 只编译期用，绝不能打进包里
     compileOnly 'de.robv.android.xposed:api:82'
+    // 脚本引擎：让 MCP 能把 JS 打进进程里跑，不用每次出包
+    implementation 'org.mozilla:rhino:1.7.14'
 }
