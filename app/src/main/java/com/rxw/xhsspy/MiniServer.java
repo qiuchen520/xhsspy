@@ -315,10 +315,13 @@ public class MiniServer {
                     org.json.JSONObject aa = req.optJSONObject("args");
                     r = callTool(req.optString("tool", ""), aa == null ? new org.json.JSONObject() : aa);
                 } catch (Throwable t) {
-                    r = errResult("解析失败: " + t);
+                    try { r = errResult("解析失败: " + t); } catch (Throwable t2) { r = null; }
                 }
-                if (r == null) r = errResult("没有返回");
-                sendJson(out, 200, r.toString());
+                if (r == null) {
+                    try { r = errResult("没有返回"); } catch (Throwable t3) { r = null; }
+                }
+                sendJson(out, 200, r == null
+                        ? "{\"content\":[{\"type\":\"text\",\"text\":\"call failed\"}]}" : r.toString());
                 break;
             }
             case "/procs": {
@@ -973,7 +976,7 @@ public class MiniServer {
         arr.put(tool("ui_find", "按界面上的文字反查控件：输入「社区公约」这种字，返回它所在的整条 View 链。",
                 prop("q", "string", "界面上的文字"), "q"));
         arr.put(tool("hook_text", "钩 TextView.setText，谁写了指定文字就把调用栈记进 ui.log（tail_log name=ui 看）。"
-                        + "看过一次就够，用完记得关。",
+                        + "看过一次就够，60 秒后自动关。",
                 prop("q", "string", "关键词；传 off 表示关闭")));
         arr.put(tool("class_info", "列一个类的父类 / 字段 / 方法全签名。找 hook 点、找字段名都从这儿开始。",
                 prop("cls", "string", "类全名，或简名如 MMKV"),
@@ -1029,6 +1032,9 @@ public class MiniServer {
                 prop("id", "string", "MMKV id"), prop("key", "string", "键"),
                 prop("value", "string", "值"), "id", "key", "value"));
         arr.put(tool("mem", "看 Java 堆用量和系统可用内存。"));
+        arr.put(tool("panic", "一键静默：关掉所有日志开关，不再抓包。手机发烫/卡的时候就用它。"
+                        + "传 off 解除。",
+                prop("q", "string", "on 静默 / off 解除，默认 on")));
         arr.put(tool("proc_list", "列出所有已注册的小红书进程（pid / 进程名 / 端口）。"
                         + "模块在每个进程里都起了一份服务，这里就能看到全部。"));
         arr.put(tool("proc_call", "在指定进程里跑一个工具。proc 填 pid、端口或进程名片段。",
@@ -1180,6 +1186,7 @@ public class MiniServer {
                 case "mmkv_set":   return text(UiAct.mmkvSet(a.optString("id", ""),
                                             a.optString("key", ""), a.optString("value", "")));
                 case "mem":        return text(UiAct.mem());
+                case "panic":      return text(XhsSpy.panic(a.optString("q", "on")));
                 case "proc_list":  return text(ProcHub.procs());
                 case "proc_call":  return text(ProcHub.callProc(a.optString("proc", ""),
                                             a.optString("tool", ""), ProcHub.parseArgs(a.optString("args", ""))));
