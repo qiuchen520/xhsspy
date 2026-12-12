@@ -240,6 +240,71 @@ public class UiAct {
         return ok[0] ? "已点 (" + x + "," + y + ")" : "注入失败（没有 Activity？）";
     }
 
+    public static String swipe(String x1s, String y1s, String x2s, String y2s, String mss) {
+        float x1, y1, x2, y2;
+        int ms;
+        try {
+            x1 = Float.parseFloat(x1s.trim());
+            y1 = Float.parseFloat(y1s.trim());
+            x2 = Float.parseFloat(x2s.trim());
+            y2 = Float.parseFloat(y2s.trim());
+            ms = Integer.parseInt(mss.trim());
+            if (ms <= 0) ms = 250;
+        } catch (Throwable t) {
+            return "参数要数字：x1=.. y1=.. x2=.. y2=.. ms=250";
+        }
+        final float fx1 = x1, fy1 = y1, fx2 = x2, fy2 = y2;
+        final int fms = ms;
+        final boolean[] ok = new boolean[1];
+        onUi(new Runnable() {
+            @Override
+            public void run() {
+                ok[0] = injectSwipe(fx1, fy1, fx2, fy2, fms);
+            }
+        }, 3000);
+        return ok[0] ? "已滑动 (" + x1 + "," + y1 + ") -> (" + x2 + "," + y2 + ") " + ms + "ms"
+                : "滑动失败（没有 Activity？）";
+    }
+
+    static boolean injectSwipe(float x1, float y1, float x2, float y2, int ms) {
+        Activity a = act();
+        if (a == null || a.getWindow() == null) return false;
+        View deco = a.getWindow().getDecorView();
+        if (deco == null) return false;
+        int[] loc = new int[2];
+        deco.getLocationOnScreen(loc);
+        long t0 = SystemClock.uptimeMillis();
+        int steps = 14;
+        try {
+            MotionEvent d = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN,
+                    x1 - loc[0], y1 - loc[1], 0);
+            deco.dispatchTouchEvent(d);
+            d.recycle();
+            for (int i = 1; i <= steps; i++) {
+                float k = i / (float) steps;
+                float x = x1 + (x2 - x1) * k;
+                float y = y1 + (y2 - y1) * k;
+                long tt = t0 + (long) (ms * k);
+                MotionEvent m = MotionEvent.obtain(t0, tt, MotionEvent.ACTION_MOVE,
+                        x - loc[0], y - loc[1], 0);
+                deco.dispatchTouchEvent(m);
+                m.recycle();
+                try {
+                    Thread.sleep(8);
+                } catch (Throwable ignored) {
+                }
+            }
+            long te = t0 + ms;
+            MotionEvent u = MotionEvent.obtain(t0, te, MotionEvent.ACTION_UP,
+                    x2 - loc[0], y2 - loc[1], 0);
+            deco.dispatchTouchEvent(u);
+            u.recycle();
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static String inputText(String text) {
         final String s = text == null ? "" : text;
         final View[] found = new View[1];
