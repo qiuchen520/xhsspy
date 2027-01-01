@@ -1048,6 +1048,10 @@ public class MiniServer {
                         + "会记进清单，重建后自动再藏。", prop("q", "string", "id 或文字"), "q"));
         arr.put(tool("show_tab", "还原一个被藏掉的 tab。", prop("q", "string", "id 或文字"), "q"));
         arr.put(tool("hidden_tabs", "看隐藏清单，并打出当前 TabBarView 的每个 tab（id/尺寸/文字）。"));
+        arr.put(tool("note_copy", "把当前笔记详情页的正文复制到剪贴板（不管作者有没有禁复制）。"));
+        arr.put(tool("note_save", "把当前笔记详情页里所有大于 400px 的图存进相册 Pictures/XhsSpy/"
+                        + "（内存里的解码结果，不是 .enc 密文）。"));
+        arr.put(tool("note_report", "诊断：看详情页能捞到几张图、多大、正文多少字。"));
         arr.put(tool("script", "在进程里直接跑一段 JS（Rhino），不用出包。"
                         + "全局对象 Spy 提供 find/byClass/field/set/call/roots/tree/ui/hideTab 等。",
                 prop("q", "string", "JS 代码"), "q"));
@@ -1233,6 +1237,9 @@ public class MiniServer {
                 case "hide_tab":   return text(HideTab.hide(a.optString("q", "")));
                 case "show_tab":   return text(HideTab.show(a.optString("q", "")));
                 case "hidden_tabs":return text(HideTab.list());
+                case "note_copy":  return text(NoteSaver.copyText());
+                case "note_save":  return text(NoteSaver.saveImages());
+                case "note_report":return text(NoteSaver.report());
                 case "script":     return text(ScriptEngine.run(a.optString("q", "")));
                 case "script_save":return text(ScriptEngine.save(a.optString("name", ""), a.optString("q", "")));
                 case "script_run": return text(ScriptEngine.runFile(a.optString("name", "")));
