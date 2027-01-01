@@ -135,6 +135,18 @@ public class ScriptEngine {
             return HideTab.show(q);
         }
 
+        public String noteCopy() {
+            return NoteSaver.copyText();
+        }
+
+        public String noteSave() {
+            return NoteSaver.saveImages();
+        }
+
+        public String noteReport() {
+            return NoteSaver.report();
+        }
+
         public String injectSidebar() {
             return SidebarInject.injectNow();
         }
